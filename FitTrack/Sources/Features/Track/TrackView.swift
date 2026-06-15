@@ -5,6 +5,7 @@ import CoreLocation
 struct TrackView: View {
     @EnvironmentObject private var location: LocationManager
     @EnvironmentObject private var profile: UserProfileStore
+    @EnvironmentObject private var auth: AuthService
     @Environment(\.formatters) private var fmt
     @Environment(\.modelContext) private var context
 
@@ -253,6 +254,11 @@ struct TrackView: View {
             savedWorkout = workout
             showSummary = true
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            // Upload in the background; local save already succeeded so this is
+            // best-effort (retried later via syncPending). Capture the id to avoid
+            // passing the model across actors.
+            let sync = WorkoutSyncService(client: auth.client)
+            Task { try? await sync.upload(workout, context: context) }
         }
     }
 

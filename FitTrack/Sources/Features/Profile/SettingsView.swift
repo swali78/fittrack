@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var profile: UserProfileStore
+    @EnvironmentObject private var auth: AuthService
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -35,6 +36,15 @@ struct SettingsView: View {
                     Toggle("Low-power GPS mode", isOn: $profile.lowPowerMode)
                     Text("Reduces GPS sampling to extend battery on long activities.")
                         .font(.caption).foregroundStyle(Theme.textSecondary)
+                }
+
+                Section {
+                    Button(role: .destructive) {
+                        auth.logout()
+                        dismiss()
+                    } label: {
+                        Text("Sign Out")
+                    }
                 }
             }
             .scrollContentBackground(.hidden)

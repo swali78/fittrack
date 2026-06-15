@@ -3,6 +3,7 @@ import SwiftUI
 /// Ranked leaderboard for a segment (PRD 8.2 — KOM/QOM crown, highlighted user row).
 struct SegmentLeaderboardView: View {
     let segment: Segment
+    @EnvironmentObject private var auth: AuthService
     @Environment(\.formatters) private var fmt
     @State private var entries: [LeaderboardEntry] = []
 
@@ -20,7 +21,9 @@ struct SegmentLeaderboardView: View {
         .navigationTitle(segment.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .onAppear { entries = SegmentService.leaderboard(for: segment) }
+        .task {
+            entries = await SegmentService(client: auth.client).leaderboard(for: segment)
+        }
     }
 
     private var header: some View {

@@ -31,6 +31,8 @@ targets:
           - location
           - fetch
           - processing
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSLocationWhenInUseUsageDescription: "FitTrack uses your location to record your route and live stats while you train."
         NSLocationAlwaysAndWhenInUseUsageDescription: "FitTrack records your route in the background so tracking keeps going when your screen is locked or you switch apps."
         NSMotionUsageDescription: "FitTrack uses motion and altitude data to measure elevation gain accurately."

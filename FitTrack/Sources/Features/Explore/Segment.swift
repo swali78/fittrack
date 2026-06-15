@@ -25,9 +25,60 @@ struct LeaderboardEntry: Identifiable, Codable {
     let isCurrentUser: Bool
 }
 
-/// Local stub for segment data. Replace the bodies with URLSession calls to the FastAPI
-/// backend in Phase 3 — the view layer already consumes this interface.
-enum SegmentService {
+/// Fetches segment data from the FastAPI backend (PRD §7.3). Falls back to local
+/// sample data when the backend is unreachable, so the Explore tab is never blank
+/// during a cold start (PRD risk mitigation).
+struct SegmentService {
+    let client: APIClient
+
+    nonisolated(unsafe) private static let iso: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    /// Segments near a coordinate; falls back to samples on failure.
+    func nearby(lat: Double, lng: Double, radiusMeters: Double = 10000) async -> [Segment] {
+        do {
+            let dtos: [SegmentDTO] = try await client.send(
+                "segments/nearby?lat=\(lat)&lng=\(lng)&radius_m=\(Int(radiusMeters))"
+            )
+            return dtos.map(Self.toSegment)
+        } catch {
+            return Self.sampleSegments
+        }
+    }
+
+    func leaderboard(for segment: Segment) async -> [LeaderboardEntry] {
+        do {
+            let dtos: [LeaderboardEntryDTO] = try await client.send(
+                "segments/\(segment.id.uuidString)/leaderboard"
+            )
+            return dtos.map(Self.toEntry)
+        } catch {
+            return Self.sampleLeaderboard(for: segment)
+        }
+    }
+
+    private static func toSegment(_ d: SegmentDTO) -> Segment {
+        Segment(
+            id: UUID(uuidString: d.id) ?? UUID(),
+            name: d.name, distance: d.distance_m, elevationGain: d.elevation_gain_m,
+            startLat: d.start_lat, startLng: d.start_lng
+        )
+    }
+
+    private static func toEntry(_ d: LeaderboardEntryDTO) -> LeaderboardEntry {
+        LeaderboardEntry(
+            id: UUID(), rank: d.rank, athleteName: d.athlete_name,
+            timeSeconds: d.time_seconds,
+            date: iso.date(from: d.date) ?? Date(),
+            isCurrentUser: d.is_current_user
+        )
+    }
+
+    // MARK: - Offline fallback samples
+
     static let sampleSegments: [Segment] = [
         Segment(id: UUID(), name: "Riverside 5K Loop", distance: 5000, elevationGain: 42,
                 startLat: 37.7749, startLng: -122.4194),
@@ -37,15 +88,12 @@ enum SegmentService {
                 startLat: 37.8079, startLng: -122.4177)
     ]
 
-    /// Sample leaderboard, pre-seeded to avoid an empty cold-start (PRD risk mitigation).
-    static func leaderboard(for segment: Segment) -> [LeaderboardEntry] {
+    static func sampleLeaderboard(for segment: Segment) -> [LeaderboardEntry] {
         let names = ["Rayan K.", "Amal S.", "Sarah M.", "Leo T.", "Nadia R.", "You", "Omar B.", "Priya N."]
-        let base = segment.distance / 3.5 // rough seconds at ~3.5 m/s
+        let base = segment.distance / 3.5
         return names.enumerated().map { i, name in
             LeaderboardEntry(
-                id: UUID(),
-                rank: i + 1,
-                athleteName: name,
+                id: UUID(), rank: i + 1, athleteName: name,
                 timeSeconds: base + Double(i) * 7.5,
                 date: Calendar.current.date(byAdding: .day, value: -i, to: Date()) ?? Date(),
                 isCurrentUser: name == "You"

@@ -6,6 +6,7 @@ struct FitTrackApp: App {
     let container: ModelContainer
     @StateObject private var locationManager = LocationManager()
     @StateObject private var profile = UserProfileStore.shared
+    @StateObject private var auth = AuthService()
 
     init() {
         do {
@@ -17,10 +18,17 @@ struct FitTrackApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(locationManager)
-                .environmentObject(profile)
-                .environment(\.formatters, profile.formatters)
+            Group {
+                if auth.isAuthenticated {
+                    RootView()
+                } else {
+                    AuthView()
+                }
+            }
+            .environmentObject(locationManager)
+            .environmentObject(profile)
+            .environmentObject(auth)
+            .environment(\.formatters, profile.formatters)
         }
         .modelContainer(container)
     }

@@ -6,6 +6,7 @@ import MapKit
 /// PostGIS backend (Phase 3) is wired in. Swapping the data source does not change this view.
 struct ExploreView: View {
     @EnvironmentObject private var location: LocationManager
+    @EnvironmentObject private var auth: AuthService
     @Environment(\.formatters) private var fmt
     @State private var segments: [Segment] = SegmentService.sampleSegments
     @State private var camera: MapCameraPosition = .automatic
@@ -47,7 +48,18 @@ struct ExploreView: View {
             .background(Theme.background)
             .navigationTitle("Explore")
             .toolbarColorScheme(.dark, for: .navigationBar)
+            .task { await loadSegments() }
         }
+    }
+
+    private func loadSegments() async {
+        let service = SegmentService(client: auth.client)
+        let center = location.latestLocation?.coordinate
+        let loaded = await service.nearby(
+            lat: center?.latitude ?? 37.7749,
+            lng: center?.longitude ?? -122.4194
+        )
+        if !loaded.isEmpty { segments = loaded }
     }
 
     private func segmentRow(_ seg: Segment) -> some View {
