@@ -40,6 +40,7 @@ async def db_app():
     from app.main import app
     import app.models.user  # noqa: F401  ensure User table is registered
     import app.models.workout  # noqa: F401  ensure Workout table is registered
+    import app.models.segment  # noqa: F401  ensure Segment tables are registered
 
     engine = get_engine()
     async with engine.begin() as conn:
