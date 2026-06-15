@@ -90,3 +90,24 @@ async def test_get_current_user_rejects_bad_token(db_app):
         with pytest.raises(HTTPException) as exc:
             await get_current_user(token="not-a-real-token", session=session)
         assert exc.value.status_code == 401
+
+
+async def test_refresh_returns_new_tokens(client):
+    reg = await client.post("/auth/register", json={
+        "email": "refresh@example.com", "password": "supersecret", "display_name": "R",
+    })
+    refresh_token = reg.json()["refresh_token"]
+    resp = await client.post("/auth/refresh", json={"refresh_token": refresh_token})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["access_token"] and body["refresh_token"]
+
+
+async def test_refresh_rejects_access_token(client):
+    reg = await client.post("/auth/register", json={
+        "email": "refresh2@example.com", "password": "supersecret", "display_name": "R",
+    })
+    access_token = reg.json()["access_token"]
+    # An access token must not be usable as a refresh token.
+    resp = await client.post("/auth/refresh", json={"refresh_token": access_token})
+    assert resp.status_code == 401

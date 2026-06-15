@@ -13,6 +13,10 @@ struct LoginRequest: Encodable {
     let password: String
 }
 
+struct RefreshRequest: Encodable {
+    let refresh_token: String
+}
+
 struct TokenResponse: Decodable {
     let access_token: String
     let refresh_token: String

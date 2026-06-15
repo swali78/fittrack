@@ -1,13 +1,22 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from app.schemas.auth import (
+    LoginRequest,
+    RefreshRequest,
+    RegisterRequest,
+    TokenResponse,
+)
 from app.security import (
     create_access_token,
     create_refresh_token,
+    decode_token,
     hash_password,
     verify_password,
 )
@@ -64,4 +73,32 @@ async def login(
             detail="Invalid email or password",
         )
 
+    return _tokens_for_user(user)
+
+
+@router.post("/refresh", response_model=TokenResponse)
+async def refresh(
+    payload: RefreshRequest, session: AsyncSession = Depends(get_session)
+) -> TokenResponse:
+    """Exchange a valid refresh token for a fresh access+refresh pair."""
+    invalid = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired refresh token",
+    )
+    try:
+        claims = decode_token(payload.refresh_token)
+    except JWTError:
+        raise invalid
+
+    if claims.get("type") != "refresh":
+        raise invalid
+    subject = claims.get("sub")
+    try:
+        user_id = uuid.UUID(subject)
+    except (ValueError, TypeError):
+        raise invalid
+
+    user = await session.get(User, user_id)
+    if user is None:
+        raise invalid
     return _tokens_for_user(user)
