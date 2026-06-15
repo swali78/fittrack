@@ -16,6 +16,7 @@ from app.schemas.workout import (
     WorkoutSummary,
 )
 from app.security import get_current_user
+from app.services.segments import match_segments
 
 router = APIRouter(prefix="/workouts", tags=["workouts"])
 
@@ -90,7 +91,10 @@ async def create_workout(
     await session.commit()
     await session.refresh(workout)
 
-    # Task 4: run segment matching here.
+    # Detect which leaderboard segments this route traversed and record efforts.
+    if workout.route is not None:
+        await match_segments(workout, session)
+        await session.commit()
 
     return _to_detail(workout)
 
