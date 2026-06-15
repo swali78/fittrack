@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -7,12 +7,30 @@ from pydantic import BaseModel, ConfigDict, field_validator
 ALLOWED_ACTIVITY_TYPES = {"run", "cycle", "walk", "hike"}
 
 
-class RoutePointIn(BaseModel):
+class RoutePointBase(BaseModel):
     lat: float
     lng: float
     alt: float = 0
     ts: datetime
     accuracy: float = 0
+
+
+class RoutePointIn(RoutePointBase):
+    @field_validator("ts")
+    @classmethod
+    def _normalize_ts(cls, value: datetime) -> datetime:
+        """Normalize ts to timezone-aware UTC.
+
+        A naive datetime is assumed to be UTC and made tz-aware; an aware
+        datetime is converted to UTC. This keeps stored timestamps unambiguous.
+        """
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+
+class RoutePointOut(RoutePointBase):
+    pass
 
 
 class WorkoutCreate(BaseModel):
@@ -59,4 +77,4 @@ class WorkoutDetail(BaseModel):
     elevation_gain_m: float
     elevation_loss_m: float
     calories: float
-    points: List[RoutePointIn]
+    points: List[RoutePointOut]

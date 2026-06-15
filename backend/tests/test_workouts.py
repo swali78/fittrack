@@ -27,6 +27,20 @@ def test_build_linestring_wkt_too_few_points_is_none():
     assert build_linestring_wkt([_point(1.0, 2.0, now)]) is None
 
 
+def test_route_point_in_normalizes_ts_to_utc():
+    # Naive datetime is assumed UTC and made tz-aware.
+    naive = datetime(2026, 6, 15, 12, 0, 0)
+    p_naive = _point(1.0, 2.0, naive)
+    assert p_naive.ts.tzinfo is not None
+    assert p_naive.ts == datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone.utc)
+
+    # Offset-aware datetime is converted to UTC.
+    offset = datetime(2026, 6, 15, 12, 0, 0, tzinfo=timezone(timedelta(hours=5)))
+    p_offset = _point(1.0, 2.0, offset)
+    assert p_offset.ts.utcoffset() == timedelta(0)
+    assert p_offset.ts == datetime(2026, 6, 15, 7, 0, 0, tzinfo=timezone.utc)
+
+
 # --- DB-backed integration tests (skip if TEST_DATABASE_URL unset) --------
 
 

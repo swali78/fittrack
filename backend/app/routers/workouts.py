@@ -10,6 +10,7 @@ from app.models.user import User
 from app.models.workout import Workout
 from app.schemas.workout import (
     RoutePointIn,
+    RoutePointOut,
     WorkoutCreate,
     WorkoutDetail,
     WorkoutSummary,
@@ -57,7 +58,7 @@ def _to_detail(workout: Workout) -> WorkoutDetail:
         elevation_gain_m=workout.elevation_gain_m,
         elevation_loss_m=workout.elevation_loss_m,
         calories=workout.calories,
-        points=[RoutePointIn(**point) for point in (workout.points or [])],
+        points=[RoutePointOut(**point) for point in (workout.points or [])],
     )
 
 

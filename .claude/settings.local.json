@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python -c \"import app.main; import app.models.user; import app.routers.auth; import app.security; import app.schemas.auth; print\\('imports OK'\\); print\\([r.path for r in app.main.app.routes if hasattr\\(r,'path'\\)]\\)\")",
+      "Bash(.venv/bin/python -c \"import geoalchemy2, shapely; print\\(geoalchemy2.__version__\\)\")",
+      "Bash(.venv/bin/python -c \"import app.main; import app.models.workout; import app.schemas.workout; import app.routers.workouts; print\\('imports ok'\\)\")"
+    ]
+  }
+}
