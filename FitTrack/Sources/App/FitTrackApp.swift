@@ -5,13 +5,17 @@ import ClerkKit
 @main
 struct FitTrackApp: App {
     let container: ModelContainer
-    @State private var clerk = Clerk.shared
+    // Configure Clerk in the property initializer so it runs before `Clerk.shared`
+    // is first accessed (stored-property defaults evaluate before `init`'s body).
+    @State private var clerk: Clerk = {
+        Clerk.configure(publishableKey: ClerkConfig.publishableKey)
+        return Clerk.shared
+    }()
     @StateObject private var locationManager = LocationManager()
     @StateObject private var profile = UserProfileStore.shared
     @StateObject private var auth = AuthService()
 
     init() {
-        Clerk.configure(publishableKey: ClerkConfig.publishableKey)
         do {
             container = try ModelContainer(for: Workout.self, RoutePoint.self, Split.self)
         } catch {

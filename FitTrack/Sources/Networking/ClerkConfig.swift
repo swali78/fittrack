@@ -8,7 +8,6 @@ enum ClerkConfig {
            !raw.isEmpty {
             return raw
         }
-        // TODO: paste your Clerk Publishable Key here (pk_test_… or pk_live_…).
-        return "pk_test_REPLACE_ME"
+        return "pk_test_ZmluZXItaW1wYWxhLTEyLmNsZXJrLmFjY291bnRzLmRldiQ"
     }()
 }
