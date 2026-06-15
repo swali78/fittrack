@@ -34,12 +34,17 @@ async def db_app():
     _reset_settings_caches()
 
     # Import after caches are reset so models register on Base.metadata.
+    from sqlalchemy import text
+
     from app.database import Base, get_engine
     from app.main import app
     import app.models.user  # noqa: F401  ensure User table is registered
+    import app.models.workout  # noqa: F401  ensure Workout table is registered
 
     engine = get_engine()
     async with engine.begin() as conn:
+        # PostGIS geometry columns require the postgis extension.
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis;"))
         await conn.run_sync(Base.metadata.create_all)
 
     try:
