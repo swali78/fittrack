@@ -57,27 +57,28 @@ def test_prs_skip_climbing_when_no_elevation():
 
 # ---- DB-guarded endpoint tests ----
 
-async def _register(client, email):
-    resp = await client.post(
-        "/auth/register",
-        json={"email": email, "password": "password123", "display_name": email.split("@")[0]},
-    )
-    assert resp.status_code == 201, resp.text
-    return resp.json()["access_token"]
+from tests.helpers import auth_header
 
 
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
+@pytest.mark.asyncio
+async def test_me_auto_provisions_and_updates(client, db_app):
+    headers = auth_header("clerk_stats", "Statsy")
+    me = await client.get("/users/me", headers=headers)
+    assert me.status_code == 200
+    body = me.json()
+    assert body["clerk_user_id"] == "clerk_stats"
+    assert body["display_name"] == "Statsy"
+
+    patched = await client.patch("/users/me", json={"weight_kg": 72.5}, headers=headers)
+    assert patched.status_code == 200
+    assert patched.json()["weight_kg"] == 72.5
 
 
 @pytest.mark.asyncio
 async def test_profile_and_prs_endpoints(client, db_app):
-    from app.security import decode_token
+    headers = auth_header("clerk_stats2", "Statsy")
+    user_id = (await client.get("/users/me", headers=headers)).json()["id"]
 
-    token = await _register(client, "stats@test.com")
-    user_id = decode_token(token)["sub"]
-
-    # Two workouts to aggregate.
     for dist, dur in [(1000.0, 300.0), (2000.0, 700.0)]:
         resp = await client.post(
             "/workouts",
@@ -87,18 +88,18 @@ async def test_profile_and_prs_endpoints(client, db_app):
                 "distance_m": dist, "elevation_gain_m": 10, "elevation_loss_m": 0,
                 "calories": 50, "points": [],
             },
-            headers=_auth(token),
+            headers=headers,
         )
         assert resp.status_code == 201, resp.text
 
-    profile = await client.get(f"/users/{user_id}/profile", headers=_auth(token))
+    profile = await client.get(f"/users/{user_id}/profile", headers=headers)
     assert profile.status_code == 200
     body = profile.json()
     assert body["activity_count"] == 2
     assert body["total_distance_m"] == 3000
-    assert body["display_name"] == "stats"
+    assert body["display_name"] == "Statsy"
 
-    prs = await client.get(f"/users/{user_id}/prs", headers=_auth(token))
+    prs = await client.get(f"/users/{user_id}/prs", headers=headers)
     assert prs.status_code == 200
     titles = {r["title"] for r in prs.json()["records"]}
     assert "Longest Activity" in titles and "Fastest Pace" in titles
@@ -106,8 +107,8 @@ async def test_profile_and_prs_endpoints(client, db_app):
 
 @pytest.mark.asyncio
 async def test_profile_404_for_unknown_user(client, db_app):
-    token = await _register(client, "ghost@test.com")
     resp = await client.get(
-        "/users/00000000-0000-0000-0000-000000000000/profile", headers=_auth(token)
+        "/users/00000000-0000-0000-0000-000000000000/profile",
+        headers=auth_header("clerk_ghost"),
     )
     assert resp.status_code == 404

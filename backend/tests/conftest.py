@@ -48,9 +48,30 @@ async def db_app():
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis;"))
         await conn.run_sync(Base.metadata.create_all)
 
+    # Stub Clerk JWT verification so tests exercise the full auth/provision path
+    # without a live Clerk instance. A test "token" is "fake.<clerk_id>.<name>".
+    import app.security as security
+
+    original_verify = security.verify_clerk_token
+
+    def _fake_verify(token: str):
+        parts = token.split(".")
+        if len(parts) < 2 or parts[0] != "fake":
+            import jwt as _jwt
+            raise _jwt.InvalidTokenError("bad test token")
+        clerk_id = parts[1]
+        name = parts[2] if len(parts) > 2 else None
+        claims = {"sub": clerk_id}
+        if name:
+            claims["name"] = name
+        return claims
+
+    security.verify_clerk_token = _fake_verify
+
     try:
         yield app
     finally:
+        security.verify_clerk_token = original_verify
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.drop_all)
         await engine.dispose()

@@ -1,11 +1,16 @@
-import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict
+"""Clerk-based authentication.
 
+Verifies the Clerk session JWT (RS256) against Clerk's JWKS, checks issuer and
+authorized parties, then maps the Clerk user id (`sub`) to a local User row,
+auto-provisioning one on first sight. Clerk owns all credentials/sessions.
+"""
+from functools import lru_cache
+from typing import Any, Dict, Optional
+
+import jwt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
-from passlib.context import CryptContext
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt import PyJWKClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,86 +18,77 @@ from app.config import get_settings
 from app.database import get_session
 from app.models.user import User
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def hash_password(plain: str) -> str:
-    return pwd_context.hash(plain)
+@lru_cache
+def _jwks_client() -> PyJWKClient:
+    """Cached JWKS client. Caches signing keys so we don't refetch per request."""
+    return PyJWKClient(get_settings().clerk_jwks_url)
 
 
-def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+def verify_clerk_token(token: str) -> Dict[str, Any]:
+    """Verify a Clerk session JWT and return its claims.
 
-
-def _create_token(subject: str, token_type: str, expires_delta: timedelta) -> str:
+    Raises jwt exceptions on any failure (caller maps to 401).
+    """
     settings = get_settings()
-    now = datetime.now(timezone.utc)
-    to_encode: Dict[str, Any] = {
-        "sub": subject,
-        "type": token_type,
-        "exp": now + expires_delta,
-    }
-    return jwt.encode(
-        to_encode, settings.jwt_secret, algorithm=settings.jwt_algorithm
+    signing_key = _jwks_client().get_signing_key_from_jwt(token).key
+    claims = jwt.decode(
+        token,
+        signing_key,
+        algorithms=["RS256"],
+        issuer=settings.clerk_issuer or None,
+        # Clerk session tokens have no `aud`; identity is the `azp` claim.
+        options={"verify_aud": False},
     )
+    parties = settings.authorized_parties_list
+    if parties:
+        azp = claims.get("azp")
+        if azp is not None and azp not in parties:
+            raise jwt.InvalidTokenError("Unrecognized authorized party (azp)")
+    return claims
 
 
-def create_access_token(subject: str) -> str:
-    settings = get_settings()
-    return _create_token(
-        subject,
-        "access",
-        timedelta(minutes=settings.access_token_expire_minutes),
+async def _provision_user(claims: Dict[str, Any], session: AsyncSession) -> User:
+    clerk_user_id = claims.get("sub")
+    if not clerk_user_id:
+        raise jwt.InvalidTokenError("Token missing subject")
+
+    result = await session.execute(
+        select(User).where(User.clerk_user_id == clerk_user_id)
     )
+    user = result.scalar_one_or_none()
+    if user is not None:
+        return user
 
-
-def create_refresh_token(subject: str) -> str:
-    settings = get_settings()
-    return _create_token(
-        subject,
-        "refresh",
-        timedelta(days=settings.refresh_token_expire_days),
+    # First time we've seen this Clerk user — create a local record. Display
+    # name / email come from custom JWT-template claims when present, else a
+    # default the client can update via PATCH /users/me.
+    user = User(
+        clerk_user_id=clerk_user_id,
+        email=claims.get("email"),
+        display_name=claims.get("name") or claims.get("display_name") or "Athlete",
     )
-
-
-def decode_token(token: str) -> Dict[str, Any]:
-    settings = get_settings()
-    return jwt.decode(
-        token, settings.jwt_secret, algorithms=[settings.jwt_algorithm]
-    )
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    return user
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_session),
 ) -> User:
-    credentials_exception = HTTPException(
+    unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+    if credentials is None or not credentials.credentials:
+        raise unauthorized
     try:
-        payload = decode_token(token)
-    except JWTError:
-        raise credentials_exception
-
-    if payload.get("type") != "access":
-        raise credentials_exception
-
-    subject = payload.get("sub")
-    if subject is None:
-        raise credentials_exception
-
-    try:
-        user_id = uuid.UUID(subject)
-    except (ValueError, TypeError):
-        raise credentials_exception
-
-    result = await session.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if user is None:
-        raise credentials_exception
-
-    return user
+        claims = verify_clerk_token(credentials.credentials)
+    except jwt.PyJWTError:
+        raise unauthorized
+    return await _provision_user(claims, session)

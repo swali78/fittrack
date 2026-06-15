@@ -1,8 +1,8 @@
 import SwiftUI
+import ClerkKit
 
 struct SettingsView: View {
     @EnvironmentObject private var profile: UserProfileStore
-    @EnvironmentObject private var auth: AuthService
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -40,8 +40,10 @@ struct SettingsView: View {
 
                 Section {
                     Button(role: .destructive) {
-                        auth.logout()
-                        dismiss()
+                        Task {
+                            try? await Clerk.shared.auth.signOut()
+                            dismiss()
+                        }
                     } label: {
                         Text("Sign Out")
                     }

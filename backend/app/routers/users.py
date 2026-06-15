@@ -8,7 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.models.user import User
 from app.models.workout import Workout
-from app.schemas.user import PersonalRecordOut, PersonalRecordsOut, ProfileOut
+from app.schemas.user import (
+    MeOut,
+    MeUpdate,
+    PersonalRecordOut,
+    PersonalRecordsOut,
+    ProfileOut,
+)
 from app.security import get_current_user
 from app.services.stats import (
     WorkoutStat,
@@ -38,6 +44,36 @@ async def _workout_stats(user_id: uuid.UUID, session: AsyncSession) -> List[Work
         ).where(Workout.user_id == user_id)
     )
     return [WorkoutStat(*row) for row in result.all()]
+
+
+@router.get("/me", response_model=MeOut)
+async def get_me(current_user: User = Depends(get_current_user)) -> MeOut:
+    return MeOut(
+        id=current_user.id,
+        clerk_user_id=current_user.clerk_user_id,
+        display_name=current_user.display_name,
+        weight_kg=current_user.weight_kg,
+    )
+
+
+@router.patch("/me", response_model=MeOut)
+async def update_me(
+    payload: MeUpdate,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> MeOut:
+    if payload.display_name is not None:
+        current_user.display_name = payload.display_name
+    if payload.weight_kg is not None:
+        current_user.weight_kg = payload.weight_kg
+    await session.commit()
+    await session.refresh(current_user)
+    return MeOut(
+        id=current_user.id,
+        clerk_user_id=current_user.clerk_user_id,
+        display_name=current_user.display_name,
+        weight_kg=current_user.weight_kg,
+    )
 
 
 @router.get("/{user_id}/profile", response_model=ProfileOut)

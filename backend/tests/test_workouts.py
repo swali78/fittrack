@@ -4,6 +4,7 @@ import pytest
 
 from app.routers.workouts import build_linestring_wkt
 from app.schemas.workout import RoutePointIn
+from tests.helpers import auth_header
 
 
 def _point(lat: float, lng: float, ts: datetime) -> RoutePointIn:
@@ -44,15 +45,6 @@ def test_route_point_in_normalizes_ts_to_utc():
 # --- DB-backed integration tests (skip if TEST_DATABASE_URL unset) --------
 
 
-async def _register_and_token(client, email: str) -> str:
-    resp = await client.post(
-        "/auth/register",
-        json={"email": email, "password": "password123", "display_name": "T"},
-    )
-    assert resp.status_code == 201, resp.text
-    return resp.json()["access_token"]
-
-
 def _workout_payload(start: datetime) -> dict:
     return {
         "activity_type": "run",
@@ -78,8 +70,7 @@ def _workout_payload(start: datetime) -> dict:
 
 @pytest.mark.asyncio
 async def test_create_workout_persists_route(client):
-    token = await _register_and_token(client, "a@example.com")
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = auth_header("user_a")
     start = datetime(2026, 6, 15, 8, 0, 0, tzinfo=timezone.utc)
 
     resp = await client.post(
@@ -111,8 +102,7 @@ async def test_create_workout_persists_route(client):
 
 @pytest.mark.asyncio
 async def test_list_workouts_newest_first_and_pagination(client):
-    token = await _register_and_token(client, "b@example.com")
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = auth_header("user_b")
 
     start1 = datetime(2026, 6, 10, 8, 0, 0, tzinfo=timezone.utc)
     start2 = datetime(2026, 6, 12, 8, 0, 0, tzinfo=timezone.utc)
@@ -132,8 +122,7 @@ async def test_list_workouts_newest_first_and_pagination(client):
 
 @pytest.mark.asyncio
 async def test_get_workout_detail(client):
-    token = await _register_and_token(client, "c@example.com")
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = auth_header("user_c")
     start = datetime(2026, 6, 15, 8, 0, 0, tzinfo=timezone.utc)
     created = await client.post(
         "/workouts", json=_workout_payload(start), headers=headers
@@ -150,16 +139,14 @@ async def test_get_workout_detail(client):
 
 @pytest.mark.asyncio
 async def test_ownership_isolation_returns_404(client):
-    token_a = await _register_and_token(client, "ua@example.com")
-    headers_a = {"Authorization": f"Bearer {token_a}"}
+    headers_a = auth_header("user_ua")
     start = datetime(2026, 6, 15, 8, 0, 0, tzinfo=timezone.utc)
     created = await client.post(
         "/workouts", json=_workout_payload(start), headers=headers_a
     )
     workout_id = created.json()["id"]
 
-    token_b = await _register_and_token(client, "ub@example.com")
-    headers_b = {"Authorization": f"Bearer {token_b}"}
+    headers_b = auth_header("user_ub")
     resp = await client.get(f"/workouts/{workout_id}", headers=headers_b)
     assert resp.status_code == 404
 

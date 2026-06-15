@@ -12,10 +12,19 @@ settings:
     GENERATE_INFOPLIST_FILE: NO
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1"
+packages:
+  Clerk:
+    url: https://github.com/clerk/clerk-ios
+    from: "1.2.0"
 targets:
   FitTrack:
     type: application
     platform: iOS
+    dependencies:
+      - package: Clerk
+        product: ClerkKit
+      - package: Clerk
+        product: ClerkKitUI
     sources:
       - path: Sources
     resources:

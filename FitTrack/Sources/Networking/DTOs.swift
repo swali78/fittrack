@@ -1,27 +1,8 @@
 import Foundation
 
 /// Codable request/response types mirroring the FastAPI backend (PRD §7.3).
-
-struct RegisterRequest: Encodable {
-    let email: String
-    let password: String
-    let display_name: String
-}
-
-struct LoginRequest: Encodable {
-    let email: String
-    let password: String
-}
-
-struct RefreshRequest: Encodable {
-    let refresh_token: String
-}
-
-struct TokenResponse: Decodable {
-    let access_token: String
-    let refresh_token: String
-    let token_type: String
-}
+/// Authentication is handled by Clerk; the backend verifies Clerk's JWT, so
+/// there are no register/login/token DTOs here.
 
 struct RoutePointDTO: Codable {
     let lat: Double

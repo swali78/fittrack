@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.services.segments import estimate_elapsed_seconds
+from tests.helpers import auth_header
 
 
 # ---- Pure unit tests (always run) ----
@@ -23,19 +24,6 @@ def test_estimate_elapsed_zero_distance_is_safe():
 
 
 # ---- DB-guarded integration tests ----
-
-async def _register(client, email):
-    resp = await client.post(
-        "/auth/register",
-        json={"email": email, "password": "password123", "display_name": email.split("@")[0]},
-    )
-    assert resp.status_code == 201, resp.text
-    return resp.json()["access_token"]
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
-
 
 async def _seed_segment(session, name, coords, distance_m=1000.0, gain=10.0):
     """Insert a segment with a LINESTRING path and POINT start. coords = [(lng,lat),...]."""
@@ -74,10 +62,9 @@ async def test_nearby_returns_close_segment_and_orders_by_distance(client, db_ap
         await _seed_segment(session, "Near", [(0.0, 0.0), (0.001, 0.0)])
         await _seed_segment(session, "Far", [(10.0, 10.0), (10.001, 10.0)])
 
-    token = await _register(client, "near@test.com")
     resp = await client.get(
         "/segments/nearby", params={"lat": 0.0, "lng": 0.0, "radius_m": 5000},
-        headers=_auth(token),
+        headers=auth_header("near_user"),
     )
     assert resp.status_code == 200
     names = [s["name"] for s in resp.json()]
@@ -85,7 +72,7 @@ async def test_nearby_returns_close_segment_and_orders_by_distance(client, db_ap
 
     far = await client.get(
         "/segments/nearby", params={"lat": 50.0, "lng": 50.0, "radius_m": 1000},
-        headers=_auth(token),
+        headers=auth_header("near_user"),
     )
     assert far.status_code == 200 and far.json() == []
 
@@ -97,7 +84,6 @@ async def test_workout_covering_segment_creates_effort(client, db_app):
     async with await _get_session(db_app) as session:
         seg_id = await _seed_segment(session, "Match Me", [(0.0, 0.0), (0.0005, 0.0), (0.001, 0.0)])
 
-    token = await _register(client, "matcher@test.com")
     # Workout route follows the same line -> should match.
     points = [
         {"lat": 0.0, "lng": 0.0, "alt": 0, "ts": "2025-01-01T00:00:00+00:00", "accuracy": 5},
@@ -112,7 +98,7 @@ async def test_workout_covering_segment_creates_effort(client, db_app):
             "distance_m": 111.0, "elevation_gain_m": 0, "elevation_loss_m": 0,
             "calories": 50, "points": points,
         },
-        headers=_auth(token),
+        headers=auth_header("matcher_user"),
     )
     assert resp.status_code == 201, resp.text
 
@@ -131,7 +117,6 @@ async def test_workout_not_covering_segment_creates_no_effort(client, db_app):
     async with await _get_session(db_app) as session:
         seg_id = await _seed_segment(session, "Elsewhere", [(20.0, 20.0), (20.001, 20.0)])
 
-    token = await _register(client, "nomatch@test.com")
     points = [
         {"lat": 0.0, "lng": 0.0, "alt": 0, "ts": "2025-01-01T00:00:00+00:00", "accuracy": 5},
         {"lat": 0.0, "lng": 0.001, "alt": 0, "ts": "2025-01-01T00:02:00+00:00", "accuracy": 5},
@@ -144,7 +129,7 @@ async def test_workout_not_covering_segment_creates_no_effort(client, db_app):
             "distance_m": 111.0, "elevation_gain_m": 0, "elevation_loss_m": 0,
             "calories": 25, "points": points,
         },
-        headers=_auth(token),
+        headers=auth_header("nomatch_user"),
     )
     assert resp.status_code == 201
 
@@ -166,9 +151,9 @@ async def test_leaderboard_ranks_best_per_user(client, db_app):
         await session.execute(
             text(
                 """
-                INSERT INTO users (id, email, hashed_password, display_name, created_at)
-                VALUES (:a, 'a@t.com', 'x', 'Alice', now()),
-                       (:b, 'b@t.com', 'x', 'Bob', now())
+                INSERT INTO users (id, clerk_user_id, display_name, created_at)
+                VALUES (:a, 'clerk_alice', 'Alice', now()),
+                       (:b, 'clerk_bob', 'Bob', now())
                 """
             ),
             {"a": "11111111-1111-1111-1111-111111111111",
@@ -209,8 +194,7 @@ async def test_leaderboard_ranks_best_per_user(client, db_app):
         )
         await session.commit()
 
-    token = await _register(client, "viewer@test.com")
-    resp = await client.get(f"/segments/{seg_id}/leaderboard", headers=_auth(token))
+    resp = await client.get(f"/segments/{seg_id}/leaderboard", headers=auth_header("viewer"))
     assert resp.status_code == 200
     board = resp.json()
     # Best-per-user: Alice 150 (deduped from 200), Bob 180. Ranked ascending.
@@ -222,9 +206,8 @@ async def test_leaderboard_ranks_best_per_user(client, db_app):
 
 @pytest.mark.asyncio
 async def test_leaderboard_404_for_unknown_segment(client, db_app):
-    token = await _register(client, "missing@test.com")
     resp = await client.get(
         "/segments/00000000-0000-0000-0000-000000000000/leaderboard",
-        headers=_auth(token),
+        headers=auth_header("missing_user"),
     )
     assert resp.status_code == 404

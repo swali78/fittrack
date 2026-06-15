@@ -11,10 +11,7 @@ dependencies = [
     "geoalchemy2",
     "pydantic",
     "pydantic-settings",
-    "python-jose[cryptography]",
-    "passlib[bcrypt]",
-    "bcrypt<4.1",
-    "email-validator",
+    "pyjwt[crypto]",
     "alembic",
 ]
 

@@ -21,12 +21,10 @@ enum APIError: LocalizedError {
 /// client stays decoupled from auth storage.
 struct APIClient: Sendable {
     var baseURL: URL = APIConfig.baseURL
-    /// Returns the current access token, if any. Sendable so the client can be
-    /// used from any actor context.
-    var accessTokenProvider: @Sendable () -> String? = { nil }
-    /// Called once on a 401 to attempt a token refresh; returns true if the
-    /// access token was renewed and the original request should be retried.
-    var tokenRefresher: (@Sendable () async -> Bool)?
+    /// Returns the current Clerk session token. Async so the provider can fetch
+    /// a fresh token from Clerk (which handles its own refresh). Sendable so the
+    /// client can be used from any actor context.
+    var accessTokenProvider: @Sendable () async -> String? = { nil }
 
     private let session: URLSession = .shared
 
@@ -60,8 +58,7 @@ struct APIClient: Sendable {
         _ path: String,
         method: String,
         body: Encodable?,
-        authorized: Bool,
-        allowRetry: Bool = true
+        authorized: Bool
     ) async throws -> Data {
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
         request.httpMethod = method
@@ -70,7 +67,7 @@ struct APIClient: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = encodedBody
         }
-        if authorized, let token = accessTokenProvider() {
+        if authorized, let token = await accessTokenProvider() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -87,12 +84,6 @@ struct APIClient: Sendable {
         case 200..<300:
             return data
         case 401:
-            // Try a single token refresh, then replay the request once.
-            if authorized, allowRetry, let refresher = tokenRefresher, await refresher() {
-                return try await rawSend(
-                    path, method: method, body: body, authorized: authorized, allowRetry: false
-                )
-            }
             throw APIError.unauthorized
         default:
             throw APIError.server(status: http.statusCode, message: Self.message(from: data, status: http.statusCode))
