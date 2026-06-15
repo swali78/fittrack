@@ -1,0 +1,25 @@
+# Render blueprint for the FitTrack FastAPI backend.
+# Deploy: Render Dashboard -> New -> Blueprint -> pick this repo.
+# Then set the three `sync: false` secret env vars in the dashboard.
+services:
+  - type: web
+    name: fittrack-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install .
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      # Supabase connection string. Use the SESSION POOLER string (IPv4, port
+      # 5432) from Supabase -> Connect, with the +asyncpg driver and ?ssl=require,
+      # e.g. postgresql+asyncpg://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:5432/postgres?ssl=require
+      - key: DATABASE_URL
+        sync: false
+      # Clerk Frontend API URL, e.g. https://finer-impala-12.clerk.accounts.dev
+      - key: CLERK_ISSUER
+        sync: false
+      - key: CLERK_AUTHORIZED_PARTIES
+        sync: false

@@ -27,6 +27,7 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
+# Ship only the application package (not tests/scripts).
 include = ["app*"]
 
 [tool.pytest.ini_options]
