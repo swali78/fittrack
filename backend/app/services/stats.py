@@ -41,8 +41,13 @@ def compute_totals(workouts: List[WorkoutStat]) -> Totals:
     )
 
 
+# Minimum distance for a workout to qualify for a pace PR. Matches the iOS
+# client (PersonalRecords.swift uses distance > 500 m) so client/server agree.
+MIN_PACE_DISTANCE_M = 500.0
+
+
 def _avg_pace_s_per_km(w: WorkoutStat) -> Optional[float]:
-    if w.distance_m <= 10:
+    if w.distance_m <= MIN_PACE_DISTANCE_M:
         return None
     return w.duration_s / (w.distance_m / 1000.0)
 
